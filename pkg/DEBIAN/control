@@ -1,0 +1,6 @@
+Package: lembar
+Version: 1.0
+Architecture: amd64
+Maintainer: Lembar <lembar@example.org>
+Depends: libc6 (>= 2.39), libstdc++6, libqt5widgets5t64 | libqt5widgets5, libqt5printsupport5t64 | libqt5printsupport5, pandoc, fonts-liberation
+Description: Pengolah kata Lembar untuk Linux

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Lembar
+Exec=lembar %f
+Icon=lembar
+Categories=Office;WordProcessor;
+Terminal=false
