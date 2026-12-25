@@ -1,6 +1,6 @@
 Package: lembar
-Version: 2.0
+Version: 2.1
 Architecture: amd64
 Maintainer: Lembar <lembar@example.org>
 Depends: libc6 (>= 2.39), libstdc++6, libqt5widgets5t64 | libqt5widgets5, libqt5printsupport5t64 | libqt5printsupport5, libqt5svg5, libhunspell-1.7-0, hunspell-en-us, pandoc, fonts-liberation
-Description: Pengolah kata Lembar untuk Linux
+Description: Lembar word processor for Linux

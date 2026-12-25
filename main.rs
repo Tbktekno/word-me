@@ -46,7 +46,7 @@ fn convert(from: &str, to: &str, data: &[u8]) -> io::Result<Vec<u8>> {
     }
     writer
         .join()
-        .map_err(|_| io::Error::other("Konversi gagal"))??;
+        .map_err(|_| io::Error::other("Conversion failed"))??;
     Ok(result.stdout)
 }
 fn ext(p: &str) -> String {
@@ -62,7 +62,7 @@ fn open(p: &str) -> io::Result<()> {
     let raw = match kind.as_str() {
         "docx" | "odt" => convert(&kind, "html", &data)?,
         "txt" | "html" | "htm" => data,
-        _ => return Err(io::Error::other("Pilih DOCX, ODT, HTML atau TXT")),
+        _ => return Err(io::Error::other("Choose DOCX, ODT, HTML or TXT.")),
     };
     let s = std::str::from_utf8(&raw).map_err(io::Error::other)?;
     call(
@@ -100,11 +100,7 @@ fn save(as_new: bool) -> io::Result<bool> {
         "html" | "htm" => act(106).into_bytes(),
         "txt" => act(107).into_bytes(),
         "docx" | "odt" => convert("html", &kind, semantic(&act(106)).as_bytes())?,
-        _ => {
-            return Err(io::Error::other(
-                "Gunakan ekstensi .html, .txt, .odt atau .docx",
-            ))
-        }
+        _ => return Err(io::Error::other("Use .html, .txt, .odt or .docx.")),
     };
     let path = Path::new(&p);
     let tmp = path.with_file_name(format!(".lembar-{}.tmp", std::process::id()));
@@ -126,10 +122,7 @@ fn save(as_new: bool) -> io::Result<bool> {
         call(105, &p);
         call(223, &p);
     } else {
-        call(
-            110,
-            "Salinan diekspor. Simpan HTML untuk mempertahankan format.",
-        );
+        call(110, "Copy exported. Save as HTML to preserve formatting.");
     }
     Ok(true)
 }
@@ -164,7 +157,7 @@ fn dispatch(id: i32) -> io::Result<bool> {
             let lang = call(210, &review::dictionaries().join("\n"));
             if !lang.is_empty() {
                 let words = review::check(&lang, &act(107))
-                    .ok_or_else(|| io::Error::other("Kamus tidak tersedia"))?;
+                    .ok_or_else(|| io::Error::other("Dictionary unavailable"))?;
                 call(211, &words.join("\n"));
             }
         }
@@ -176,7 +169,7 @@ fn dispatch(id: i32) -> io::Result<bool> {
             let names = act(202);
             if !names.trim().is_empty() {
                 let html = merge_names(&act(106), &names).ok_or_else(|| {
-                    io::Error::other("Sisipkan kolom {{nama}} pada dokumen terlebih dahulu.")
+                    io::Error::other("Insert the {{name}} field in the document first.")
                 })?;
                 call(203, &html);
             }
@@ -198,7 +191,7 @@ fn dispatch(id: i32) -> io::Result<bool> {
             call(
                 109,
                 &format!(
-                    "{} kata     •     {} karakter",
+                    "{} words     •     {} characters",
                     s.split_whitespace().count(),
                     s.chars().count()
                 ),
@@ -223,25 +216,25 @@ pub extern "C" fn action(id: i32) -> bool {
 #[no_mangle]
 pub extern "C" fn setup(path: S) {
     for (i, (label, key)) in [
-        ("Baru", "Ctrl+N"),
-        ("Buka", "Ctrl+O"),
-        ("Simpan", "Ctrl+S"),
-        ("Simpan sebagai…", "Ctrl+Shift+S"),
-        ("Cetak / PDF", "Ctrl+P"),
-        ("Urungkan", "Ctrl+Z"),
-        ("Ulangi", "Ctrl+Y"),
-        ("Cari", "Ctrl+F"),
+        ("New", "Ctrl+N"),
+        ("Open", "Ctrl+O"),
+        ("Save", "Ctrl+S"),
+        ("Save As…", "Ctrl+Shift+S"),
+        ("Print / PDF", "Ctrl+P"),
+        ("Undo", "Ctrl+Z"),
+        ("Redo", "Ctrl+Y"),
+        ("Find", "Ctrl+F"),
         ("B", "Ctrl+B"),
         ("I", "Ctrl+I"),
         ("U", "Ctrl+U"),
-        ("Warna", ""),
-        ("Kiri", "Ctrl+L"),
-        ("Tengah", "Ctrl+E"),
-        ("Kanan", "Ctrl+R"),
-        ("Rata", "Ctrl+J"),
-        ("• Daftar", ""),
-        ("1. Daftar", ""),
-        ("Tabel", ""),
+        ("Color", ""),
+        ("Left", "Ctrl+L"),
+        ("Center", "Ctrl+E"),
+        ("Right", "Ctrl+R"),
+        ("Justify", "Ctrl+J"),
+        ("• List", ""),
+        ("1. List", ""),
+        ("Table", ""),
         ("−", "Ctrl+-"),
         ("+", "Ctrl++"),
     ]
@@ -301,10 +294,10 @@ fn semantic(html: &str) -> String {
 #[test]
 fn roundtrip() {
     let s =
-        semantic(r#"<p><span style=" font-weight:600; font-style:italic;">Halo dunia</span></p>"#);
+        semantic(r#"<p><span style=" font-weight:600; font-style:italic;">Hello world</span></p>"#);
     let doc = convert("html", "docx", s.as_bytes()).unwrap();
     let html = String::from_utf8(convert("docx", "html", &doc).unwrap()).unwrap();
-    assert!(html.contains("<strong>") && html.contains("<em>") && html.contains("Halo dunia"));
+    assert!(html.contains("<strong>") && html.contains("<em>") && html.contains("Hello world"));
 }
 
 fn merge_names(html: &str, names: &str) -> Option<String> {
@@ -315,7 +308,8 @@ fn merge_names(html: &str, names: &str) -> Option<String> {
         .1
         .split_once("</body>")?
         .0;
-    if !body.contains("{{nama}}") {
+    let body = body.replace("{{nama}}", "{{name}}");
+    if !body.contains("{{name}}") {
         return None;
     }
     let copies: Vec<_> = names
@@ -327,17 +321,17 @@ fn merge_names(html: &str, names: &str) -> Option<String> {
                 .replace('&', "&amp;")
                 .replace('<', "&lt;")
                 .replace('>', "&gt;");
-            body.replace("{{nama}}", &safe)
+            body.replace("{{name}}", &safe)
         })
         .collect();
     Some(copies.join("<p style=\"page-break-before:always\"></p>"))
 }
 #[test]
 fn letters() {
-    let template = "<body><p>Halo {{nama}}</p></body>";
+    let template = "<body><p>Hello {{name}}</p></body>";
     let result = merge_names(template, "Ana\n\nB & C").unwrap();
     assert!(
-        result.contains("Halo Ana")
+        result.contains("Hello Ana")
             && result.contains("B &amp; C")
             && result.contains("page-break")
     );

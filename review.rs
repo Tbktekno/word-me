@@ -21,7 +21,7 @@ pub fn dictionaries() -> Vec<String> {
             }
         }
     }
-    result.sort_by_key(|n| (!n.starts_with("id"), n.clone()));
+    result.sort_by_key(|n| (!n.starts_with("en_US"), n.clone()));
     result
 }
 pub fn check(language: &str, text: &str) -> Option<Vec<String>> {
@@ -60,7 +60,7 @@ pub fn compare(a: &str, b: &str) -> String {
     let b: Vec<_> = b.lines().collect();
     let (n, m) = (a.len(), b.len());
     if n.saturating_mul(m) > 4_000_000 || n + m > 30000 {
-        return "Dokumen terlalu panjang untuk dibandingkan.".into();
+        return "The document is too long to compare.".into();
     }
     let mut lengths = vec![vec![0u32; m + 1]; n + 1];
     for i in (0..n).rev() {

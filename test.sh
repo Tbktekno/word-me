@@ -8,6 +8,6 @@ cd "$tmp"
 CXXFLAGS=-DLEMBAR_TEST bash build.sh
 XDG_CONFIG_HOME="$tmp" QT_QPA_PLATFORM=offscreen timeout 20 pkg/usr/bin/lembar "$tmp/Banda.html"
 test "$(pdfinfo test-pages.pdf | awk '/^Pages:/ {print $2}')" = 2
-pdftotext -f 1 -l 1 test-pages.pdf - | grep -q Halo
-pdftotext -f 2 -l 2 test-pages.pdf - | grep -q Dunia
-echo "Tes berhasil. Hasil render berada di $tmp"
+pdftotext -f 1 -l 1 test-pages.pdf - | grep -q Hello
+pdftotext -f 2 -l 2 test-pages.pdf - | grep -q World
+echo "Tests passed. Rendered files are in $tmp"

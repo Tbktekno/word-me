@@ -9,4 +9,4 @@ strip pkg/usr/bin/lembar
 find pkg -type d -exec chmod 755 {} +
 find pkg -type f -exec chmod 644 {} +
 chmod 755 pkg/usr/bin/lembar
-dpkg-deb --root-owner-group -Zxz --build pkg ../lembar_2.0_amd64.deb
+dpkg-deb --root-owner-group -Zxz --build pkg ../lembar_2.1_amd64.deb
