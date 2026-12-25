@@ -1,110 +1,1495 @@
-#include <QDebug>
 #include <QAction>
-#include <QStatusBar>
-#include <QHBoxLayout>
-#include <QSpinBox>
-#include <QFontComboBox>
-#include <QTextTable>
+#include <QApplication>
+#include <QCloseEvent>
 #include <QColorDialog>
+#include <QDebug>
+#include <QFileDialog>
+#include <QFontComboBox>
+#include <QHBoxLayout>
 #include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMainWindow>
+#include <QMessageBox>
+#include <QMouseEvent>
 #include <QPrintDialog>
 #include <QPrinter>
-#include <QMessageBox>
-#include <QFileDialog>
-#include <QLabel>
-#include <QToolBar>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSettings>
+#include <QSpinBox>
+#include <QStatusBar>
 #include <QTextEdit>
-#include <QCloseEvent>
-#include <QMainWindow>
-#include <QApplication>
+#include <QTextTable>
+#include <QToolBar>
 extern "C" bool action(int);
-extern "C" void setup(const char*);
-struct Window:QMainWindow{
- void closeEvent(QCloseEvent*e) override{if(action(99))e->accept();else e->ignore();}
+extern "C" void setup(const char *);
+struct Window : QMainWindow {
+  void closeEvent(QCloseEvent *e) override {
+    if (action(99))
+      e->accept();
+    else
+      e->ignore();
+  }
 };
-Window*w;
-QTextEdit*t;
-QToolBar*a,*b;
-QLabel*status;
+Window *w;
+QTextEdit *t;
+QLabel *status;
 QString path;
-extern "C" void button(const char*name,const char*key,int i){
- auto bar=i<8?a:b;
- if(i==5||i==12||i==16||i==19)bar->addSeparator();
- auto item=bar->addAction(QString::fromUtf8(name),[i]{action(i);});
- item->setShortcut(QKeySequence(key));
- if(i>=8&&i<=10){
- QFont f=item->font();f.setBold(i==8);f.setItalic(i==9);f.setUnderline(i==10);item->setFont(f);
- }
+#include "icons.h"
+#include <QAbstractTextDocumentLayout>
+#include <QBuffer>
+#include <QCheckBox>
+#include <QCompleter>
+#include <QDate>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QDockWidget>
+#include <QFontDatabase>
+#include <QFormLayout>
+#include <QGraphicsProxyWidget>
+#include <QGraphicsView>
+#include <QGridLayout>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMimeData>
+#include <QPageLayout>
+#include <QPainter>
+#include <QPointer>
+#include <QPrintPreviewDialog>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QScrollBar>
+#include <QShortcut>
+#include <QSlider>
+#include <QStackedWidget>
+#include <QStyleFactory>
+#include <QTabBar>
+#include <QTextBlock>
+#include <QTextDocumentFragment>
+#include <QTextList>
+#include <QTimer>
+#include <QToolButton>
+#include <QWheelEvent>
+using Fn = std::function<void()>;
+using namespace Qt;
+QGraphicsView *view;
+QSlider *zoom;
+QLabel *pageLabel, *title, *percent;
+QTabBar *tabs;
+QStackedWidget *ribbons;
+QFontComboBox *fontBox;
+QSpinBox *points;
+QListWidget *outline;
+QDockWidget *dock;
+QLineEdit *search;
+QCheckBox *autosave;
+QMap<QString, Fn> commands;
+QList<QToolButton *> toggles;
+QSize paper(794, 1123);
+int margin = 96;
+QColor ink("#215da9");
+QString header, footer, baseline;
+bool numbers = false;
+QTextCharFormat copied;
+QIcon icon(QString id, QString color = "#27384a") {
+  QPixmap pm;
+  pm.loadFromData(
+      QByteArray(icons.value(id)).replace("currentColor", color.toLatin1()),
+      "SVG");
+  return QIcon(pm);
 }
-extern "C" const char* ui(int i,const char*value){
- static QByteArray out;
- QString s=QString::fromUtf8(value),r;
- QTextCharFormat f;
- switch(i){
- case 100:r=path;break;
- case 101:r=QFileDialog::getOpenFileName(w,"Buka dokumen",{},"Dokumen (*.html *.htm *.txt *.docx)");break;
- case 102:{
- QFileDialog d(w,"Simpan HTML atau ekspor salinan");
- d.setAcceptMode(QFileDialog::AcceptSave);
- d.setNameFilters({"HTML (*.html)","Word (*.docx)","Teks (*.txt)"});
- d.setDefaultSuffix("html");
- QObject::connect(&d,&QFileDialog::filterSelected,[&](QString x){d.setDefaultSuffix(x.section("*.",1).chopped(1));});
- if(d.exec())r=d.selectedFiles().first();break;}
- case 103:t->setHtml(s);break;
- case 104:t->setPlainText(s);break;
- case 105:path=s;t->document()->setModified(false);w->setWindowModified(false);
- w->setWindowTitle((s.isEmpty()?"Dokumen baru":QFileInfo(s).fileName())+QString("[*]  —  Lembar"));break;
- case 106:r=t->toHtml();break;
- case 107:r=t->toPlainText();break;
- case 108:if(t->document()->isModified()){
- auto v=QMessageBox::question(w,"Lembar","Simpan perubahan dalam HTML sebelum melanjutkan?",QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel);
- r=v==QMessageBox::Save?"save":v==QMessageBox::Discard?"":"cancel";}break;
- case 109:status->setText(s);break;
- case 110:w->statusBar()->showMessage(s,6000);break;
- case 111:if(t->document()->isModified())r="dirty";break;
- case 112:QMessageBox::warning(w,"Operasi gagal",s);break;
- case 4:{QPrinter p(QPrinter::HighResolution);p.setPageSize(QPageSize(QPageSize::A4));QPrintDialog d(&p,w);if(d.exec())t->print(&p);break;}
- case 5:t->undo();break;
- case 6:t->redo();break;
- case 7:{auto q=QInputDialog::getText(w,"Cari","Teks");if(!q.isEmpty()&&!t->find(q)){t->moveCursor(QTextCursor::Start);if(!t->find(q))w->statusBar()->showMessage("Tidak ditemukan",3000);}break;}
- case 8:f.setFontWeight(t->fontWeight()>=QFont::Bold?QFont::Normal:QFont::Bold);break;
- case 9:f.setFontItalic(!t->fontItalic());break;
- case 10:f.setFontUnderline(!t->fontUnderline());break;
- case 11:{auto c=QColorDialog::getColor(t->textColor(),w);if(c.isValid())f.setForeground(c);break;}
- case 12:t->setAlignment(Qt::AlignLeft);break;
- case 13:t->setAlignment(Qt::AlignCenter);break;
- case 14:t->setAlignment(Qt::AlignRight);break;
- case 15:t->setAlignment(Qt::AlignJustify);break;
- case 16:case 17:t->textCursor().createList(i==16?QTextListFormat::ListDisc:QTextListFormat::ListDecimal);break;
- case 18:{QTextTableFormat fmt;fmt.setCellPadding(6);fmt.setWidth(QTextLength(QTextLength::PercentageLength,100));t->textCursor().insertTable(3,3,fmt);break;}
- case 19:t->zoomOut();break;
- case 20:t->zoomIn();break;
- }
- if(!f.isEmpty())t->mergeCurrentCharFormat(f);
- out=r.toUtf8();return out.constData();
+QString imageData(QImage img) {
+  QByteArray data;
+  QBuffer buf(&data);
+  buf.open(QIODevice::WriteOnly);
+  img.save(&buf, "PNG");
+  return "data:image/png;base64," + data.toBase64();
 }
-extern "C" int run(const char*file){
- int argc=1;char arg[]="lembar";char*argv[]={arg,nullptr};QApplication app(argc,argv);
- Window window;w=&window;w->resize(1130,800);
- a=w->addToolBar("Berkas");a->setMovable(false);a->setObjectName("top");
- auto logo=new QLabel("  LEMBAR   ");a->addWidget(logo);
- w->addToolBarBreak();b=w->addToolBar("Format");b->setMovable(false);
- auto font=new QFontComboBox;b->addWidget(font);
- auto size=new QSpinBox;size->setRange(6,144);size->setValue(12);b->addWidget(size);
- auto base=new QWidget;w->setCentralWidget(base);auto layout=new QHBoxLayout(base);
- t=new QTextEdit;t->setMaximumWidth(840);layout->addWidget(t);
- t->setFont(QFont("Liberation Serif",12));t->document()->setDocumentMargin(65);
- font->setCurrentFont(t->font());
- status=new QLabel;w->statusBar()->addPermanentWidget(status);
- app.setStyleSheet("QMainWindow{background:#dde4ee} QToolBar{padding:6px;background:#f8fafc;border:none;spacing:3px} QToolButton{padding:6px;color:#213755;border-radius:4px} QToolButton:hover{background:#dceafa} #top,QStatusBar{background:#164580} #top QToolButton,#top QLabel,QStatusBar QLabel{color:white} #top QToolButton:hover{background:#3066a7} #top QLabel{font-weight:bold;letter-spacing:2px} QTextEdit{background:white;color:#182130;border:1px solid #c3cfde;selection-background-color:#437ac1}");
- QObject::connect(t,&QTextEdit::textChanged,[]{action(98);});
- QObject::connect(t->document(),&QTextDocument::modificationChanged,w,&QWidget::setWindowModified);
- QObject::connect(font,&QFontComboBox::currentFontChanged,[](QFont f){t->setFontFamily(f.family());t->setFocus();});
- QObject::connect(size,qOverload<int>(&QSpinBox::valueChanged),[](int v){t->setFontPointSize(v);});
- QObject::connect(t,&QTextEdit::currentCharFormatChanged,[=](QTextCharFormat f){QSignalBlocker x(font),y(size);font->setCurrentFont(f.font());size->setValue(f.font().pointSize());});
- setup(file);
- if(qEnvironmentVariableIsSet("LEMBAR_TEST")){
- t->selectAll();action(8);auto html=t->toHtml();t->setHtml(html);
- return t->toPlainText().trimmed()=="Halo dunia"&&t->toHtml().contains("font-weight:600")?0:1;}
- w->show();t->setFocus();return app.exec();
+void insertImage(QImage img) {
+  if (img.isNull())
+    return;
+  QTextImageFormat f;
+  f.setName(imageData(img));
+  f.setWidth(qMin(img.width(), paper.width() - 2 * margin));
+  t->textCursor().insertImage(f);
+}
+void decorate(QPainter &p, int page) {
+  p.save();
+  p.setPen(QColor("#586676"));
+  p.setFont(QFont("Liberation Sans", 10));
+  p.drawText(margin, margin / 2, header);
+  p.drawText(margin, paper.height() - margin / 2, footer);
+  if (numbers)
+    p.drawText(paper.width() - margin - 20, paper.height() - margin / 2,
+               QString::number(page));
+  p.restore();
+}
+struct Editor : QTextEdit {
+  void insertFromMimeData(const QMimeData *m) override {
+    if (m->hasImage())
+      insertImage(qvariant_cast<QImage>(m->imageData()));
+    else
+      QTextEdit::insertFromMimeData(m);
+  }
+  void wheelEvent(QWheelEvent *e) override { e->ignore(); }
+  void keyPressEvent(QKeyEvent *e) override {
+    bool clearBreak = e->key() == Key_Return &&
+                      textCursor().blockFormat().pageBreakPolicy().testFlag(
+                          QTextFormat::PageBreak_AlwaysBefore);
+    QTextEdit::keyPressEvent(e);
+    if (clearBreak) {
+      QTextBlockFormat fmt;
+      fmt.setPageBreakPolicy(QTextFormat::PageBreak_Auto);
+      textCursor().mergeBlockFormat(fmt);
+    }
+  }
+  void paintEvent(QPaintEvent *e) override {
+    QTextEdit::paintEvent(e);
+    QPainter p(viewport());
+    int h = paper.height();
+    for (int i = e->rect().top() / h; i <= e->rect().bottom() / h; i++) {
+      p.save();
+      p.translate(0, i * h);
+      decorate(p, i + 1);
+      if (i)
+        p.fillRect(0, 0, width(), 10, QColor("#e9ebef"));
+      p.restore();
+    }
+  }
+};
+struct Ruler : QWidget{void paintEvent(QPaintEvent *) override{QPainter p(this);
+p.setFont(QFont("Liberation Sans", 7));
+double z = zoom->value() / 100.;
+p.translate(view->mapFromScene(0, 0).x(), 0);
+p.fillRect(QRectF(0, 3, paper.width() * z, 18), QColor("#d3d7de"));
+p.fillRect(QRectF(margin *z, 3, (paper.width() - 2 * margin) * z, 18), white);
+p.setPen(QColor("#687483"));
+for (int i = -32; i < 128; i++) {
+  double x = (margin + i * 9.45) * z;
+  if (x < 0 || x > paper.width() * z)
+    continue;
+  if (i % 4 == 0 && i)
+    p.drawText(QRectF(x - 10, 3, 20, 18), AlignCenter,
+               QString::number(qAbs(i / 4)));
+  else
+    p.drawLine(QPointF(x, 11), QPointF(x, i % 2 ? 13 : 15));
+}
+p.setBrush(white);
+for (int x : {margin, paper.width() - margin}) {
+  int k = x * z;
+  p.drawPolygon(
+      QPolygon({QPoint(k - 5, 21), QPoint(k, 15), QPoint(k + 5, 21)}));
+}
+}
+}
+*ruler;
+void pageInfo() {
+  pageLabel->setText(QString("Halaman %1 dari %2")
+                         .arg(t->cursorRect().y() / paper.height() + 1)
+                         .arg(t->document()->pageCount()));
+}
+void paginate() {
+  auto d = t->document();
+  if (d->documentMargin() != margin)
+    d->setDocumentMargin(margin);
+  if (d->pageSize() != paper)
+    d->setPageSize(paper);
+  int h = d->pageCount() * paper.height();
+  if (t->size() != QSize(paper.width(), h)) {
+    t->setLineWrapColumnOrWidth(paper.width());
+    t->setFixedSize(paper.width(), h);
+    d->setPageSize(paper);
+  }
+  view->setSceneRect(-20, -10, paper.width() + 40, h + 32);
+  t->viewport()->update();
+  ruler->update();
+  pageInfo();
+}
+void resetLayout(QString html = {}) {
+  paper = {794, 1123};
+  margin = 96;
+  header.clear();
+  footer.clear();
+  numbers = false;
+  auto match =
+      QRegularExpression("<!--Lembar ([0-9]+) ([0-9]+) ([0-9]+) ([01]) "
+                         "([A-Za-z0-9+/=]*) ([A-Za-z0-9+/=]*)-->")
+          .match(html);
+  if (match.hasMatch()) {
+    paper = {qBound(700, match.captured(1).toInt(), 1600),
+             qBound(700, match.captured(2).toInt(), 1600)};
+    margin = qBound(24, match.captured(3).toInt(), 200);
+    numbers = match.captured(4) == "1";
+    auto h = QByteArray::fromBase64(match.captured(5).toLatin1());
+    header = QString::fromStdString(h.toStdString());
+    auto f = QByteArray::fromBase64(match.captured(6).toLatin1());
+    footer = QString::fromStdString(f.toStdString());
+  }
+}
+QString metadata() {
+  return QString("<!--Lembar %1 %2 %3 %4 %5 %6-->")
+      .arg(paper.width())
+      .arg(paper.height())
+      .arg(margin)
+      .arg(int(numbers))
+      .arg(QString(header.toUtf8().toBase64()),
+           QString(footer.toUtf8().toBase64()));
+}
+void configure(QPrinter &p) {
+  p.setFullPage(true);
+  p.setPageSize(
+      QPageSize(QSizeF(paper.width() * 25.4 / 96, paper.height() * 25.4 / 96),
+                QPageSize::Millimeter, "Lembar", QPageSize::ExactMatch));
+}
+void printDoc(QPrinter *p) {
+  QPainter painter(p);
+  if (!painter.isActive()) {
+    QMessageBox::warning(w, "Cetak", "Tidak bisa membuka tujuan cetak.");
+    return;
+  }
+  int first = qMax(1, p->fromPage()), last = t->document()->pageCount();
+  if (p->toPage())
+    last = qMin(last, p->toPage());
+  for (int i = first; i <= last; i++) {
+    if (i != first)
+      p->newPage();
+    painter.save();
+    painter.scale(double(p->width()) / paper.width(),
+                  double(p->height()) / paper.height());
+    decorate(painter, i);
+    int y = (i - 1) * paper.height();
+    painter.translate(0, -y);
+    t->document()->drawContents(&painter,
+                                QRectF(0, y, paper.width(), paper.height()));
+    painter.restore();
+  }
+}
+void preview() {
+  QPrinter p(QPrinter::HighResolution);
+  configure(p);
+  QPrintPreviewDialog dialog(&p, w);
+  QObject::connect(&dialog, &QPrintPreviewDialog::paintRequested, printDoc);
+  dialog.exec();
+}
+void pdf() {
+  QString file = QFileDialog::getSaveFileName(w, "Ekspor PDF", "Dokumen.pdf",
+                                              "PDF (*.pdf)");
+  if (file.isEmpty())
+    return;
+  QPrinter p(QPrinter::HighResolution);
+  p.setOutputFormat(QPrinter::PdfFormat);
+  p.setOutputFileName(file);
+  configure(p);
+  printDoc(&p);
+}
+QVector<QString> keys, labels;
+extern "C" void button(const char *name, const char *key, int i) {
+  keys << QString(key);
+  labels << QString(name);
+  if (*key)
+    QObject::connect(new QShortcut(QKeySequence(key), w), &QShortcut::activated,
+                     [i] { action(i); });
+}
+extern "C" const char *ui(int i, const char *value) {
+  static QByteArray out;
+  QString s = QString::fromUtf8(value), r;
+  QTextCharFormat f;
+  switch (i) {
+  case 202:
+    r = QInputDialog::getMultiLineText(
+        w, "Gabungan surat",
+        "Masukkan satu nama per baris. Hasil menggantikan isi dokumen dan bisa "
+        "diurungkan.");
+    break;
+  case 203: {
+    auto c = t->textCursor();
+    c.beginEditBlock();
+    c.select(QTextCursor::Document);
+    c.insertHtml(s);
+    c.endEditBlock();
+    break;
+  }
+  case 210:
+    if (s.isEmpty())
+      QMessageBox::information(w, "Ejaan", "Pasang kamus Hunspell dahulu.");
+    else
+      r = QInputDialog::getItem(w, "Periksa ejaan", "Kamus Hunspell",
+                                s.split('\n'), 0, false);
+    break;
+  case 211: {
+    if (s.isEmpty()) {
+      QMessageBox::information(w, "Ejaan", "Semua kata dikenali oleh kamus.");
+      break;
+    }
+    auto word = QInputDialog::getItem(
+        w, "Ejaan", "Kata yang belum dikenali. Pilih untuk mencari.",
+        s.split('\n'), 0, false);
+    if (!word.isEmpty()) {
+      auto c = t->document()->find(word, 0,
+                                   QTextDocument::FindWholeWords |
+                                       QTextDocument::FindCaseSensitively);
+      if (!c.isNull())
+        t->setTextCursor(c);
+    }
+    break;
+  }
+  case 212:
+    r = baseline;
+    break;
+  case 213: {
+    QDialog d(w);
+    d.setWindowTitle("Bandingkan teks dengan versi awal");
+    d.resize(730, 580);
+    QVBoxLayout l(&d);
+    QTextEdit report;
+    report.setReadOnly(true);
+    report.setHtml(s);
+    l.addWidget(&report);
+    d.exec();
+    break;
+  }
+  case 223: {
+    QSettings prefs("Lembar", "Lembar");
+    auto paths = prefs.value("recent").toStringList();
+    paths.removeAll(s);
+    paths.prepend(s);
+    prefs.setValue("recent", QStringList(paths.mid(0, 12)));
+    break;
+  }
+  case 220: {
+    auto paths = QSettings("Lembar", "Lembar").value("recent").toStringList();
+    if (paths.isEmpty())
+      QMessageBox::information(w, "Terbaru", "Belum ada dokumen.");
+    else
+      r = QInputDialog::getItem(w, "Terbaru", "Buka dokumen", paths, 0, false);
+    break;
+  }
+  case 221: {
+    auto name = QInputDialog::getItem(
+        w, "Templat", "Mulai dari templat",
+        {"Laporan", "Surat resmi", "Notulen rapat", "Riwayat hidup"}, 0, false);
+    if (name.isEmpty())
+      break;
+    r = "<h1 style='color:#194f8d'>" + name + "</h1>";
+    if (name == "Laporan")
+      r += "<p>Nama penulis · Tanggal</p><h2>Ringkasan</h2><p>Tulis ringkasan "
+           "di sini.</p><h2>Temuan</h2><p>Uraikan hasil "
+           "pengamatan.</p><h2>Rekomendasi</h2>";
+    if (name == "Surat resmi")
+      r += "<p>Nomor &nbsp; …</p><p>Yth. {{nama}}</p><p>Dengan "
+           "hormat,</p><p>Isi surat</p><p>Hormat kami,</p><p>Nama dan "
+           "jabatan</p>";
+    if (name == "Notulen rapat")
+      r += "<p>Tanggal dan tempat</p><h2>Peserta</h2><p>Nama "
+           "peserta</p><h2>Agenda</h2><ol><li>Topik "
+           "pembahasan</li></ol><h2>Keputusan</h2><h2>Tindak lanjut</h2>";
+    if (name == "Riwayat hidup")
+      r += "<p>Nama lengkap · Email · Telepon</p><h2>Profil</h2><p>Ringkasan "
+           "keahlian</p><h2>Pengalaman</h2><p>Jabatan dan "
+           "periode</p><h2>Pendidikan</h2><h2>Keterampilan</h2>";
+    break;
+  }
+  case 222:
+    t->document()->setModified(true);
+    break;
+  case 100:
+    r = path;
+    break;
+  case 101:
+    r = QFileDialog::getOpenFileName(
+        w, "Buka dokumen", {}, "Dokumen (*.html *.htm *.txt *.odt *.docx)");
+    break;
+  case 102: {
+    QFileDialog d(w, "Simpan HTML atau ekspor salinan");
+    d.setAcceptMode(QFileDialog::AcceptSave);
+    d.setNameFilters({"HTML (*.html)", "Word (*.docx)", "OpenDocument (*.odt)",
+                      "Teks (*.txt)"});
+    d.setDefaultSuffix("html");
+    QObject::connect(&d, &QFileDialog::filterSelected, [&](QString x) {
+      d.setDefaultSuffix(x.section("*.", 1).chopped(1));
+    });
+    if (d.exec())
+      r = d.selectedFiles().first();
+    break;
+  }
+  case 103:
+    resetLayout(s);
+    t->setHtml(s);
+    t->moveCursor(QTextCursor::Start);
+    baseline = t->toPlainText();
+    paginate();
+    break;
+  case 104:
+    resetLayout();
+    t->setPlainText(s);
+    t->moveCursor(QTextCursor::Start);
+    baseline = s;
+    paginate();
+    break;
+  case 105:
+    path = s;
+    if (path.isEmpty())
+      autosave->setChecked(false);
+    title->setText(s.isEmpty() ? "Dokumen 1   ·   Lembar"
+                               : QFileInfo(s).fileName());
+    t->document()->setModified(false);
+    w->setWindowModified(false);
+    w->setWindowTitle((s.isEmpty() ? "Dokumen baru" : QFileInfo(s).fileName()) +
+                      QString("[*]  —  Lembar"));
+    break;
+  case 106:
+    r = t->toHtml() + metadata();
+    break;
+  case 107:
+    r = t->toPlainText();
+    break;
+  case 108:
+    if (t->document()->isModified()) {
+      auto v = QMessageBox::question(
+          w, "Lembar", "Simpan perubahan dalam HTML sebelum melanjutkan?",
+          QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+      r = v == QMessageBox::Save      ? "save"
+          : v == QMessageBox::Discard ? ""
+                                      : "cancel";
+    }
+    break;
+  case 109:
+    status->setText(s);
+    break;
+  case 110:
+    w->statusBar()->showMessage(s, 6000);
+    break;
+  case 111:
+    if (t->document()->isModified())
+      r = "dirty";
+    break;
+  case 112:
+    QMessageBox::warning(w, "Operasi gagal", s);
+    break;
+  case 4: {
+    QPrinter p(QPrinter::HighResolution);
+    configure(p);
+    QPrintDialog d(&p, w);
+    if (d.exec())
+      printDoc(&p);
+    break;
+  }
+  case 5:
+    t->undo();
+    break;
+  case 6:
+    t->redo();
+    break;
+  case 7: {
+    auto q = QInputDialog::getText(w, "Cari", "Teks");
+    if (!q.isEmpty() && !t->find(q)) {
+      t->moveCursor(QTextCursor::Start);
+      if (!t->find(q))
+        w->statusBar()->showMessage("Tidak ditemukan", 3000);
+    }
+    break;
+  }
+  case 8:
+    f.setFontWeight(t->fontWeight() >= QFont::Bold ? QFont::Normal
+                                                   : QFont::Bold);
+    break;
+  case 9:
+    f.setFontItalic(!t->fontItalic());
+    break;
+  case 10:
+    f.setFontUnderline(!t->fontUnderline());
+    break;
+  case 11: {
+    auto c = QColorDialog::getColor(t->textColor(), w);
+    if (c.isValid())
+      f.setForeground(c);
+    break;
+  }
+  case 12:
+    t->setAlignment(Qt::AlignLeft);
+    break;
+  case 13:
+    t->setAlignment(Qt::AlignCenter);
+    break;
+  case 14:
+    t->setAlignment(Qt::AlignRight);
+    break;
+  case 15:
+    t->setAlignment(Qt::AlignJustify);
+    break;
+  case 16:
+  case 17:
+    t->textCursor().createList(i == 16 ? QTextListFormat::ListDisc
+                                       : QTextListFormat::ListDecimal);
+    break;
+  case 18: {
+    QTextTableFormat fmt;
+    fmt.setCellPadding(6);
+    fmt.setWidth(QTextLength(QTextLength::PercentageLength, 100));
+    t->textCursor().insertTable(3, 3, fmt);
+    break;
+  }
+  case 19:
+    zoom->setValue(zoom->value() - 10);
+    break;
+  case 20:
+    zoom->setValue(zoom->value() + 10);
+    break;
+  }
+  if (!f.isEmpty())
+    t->mergeCurrentCharFormat(f);
+  out = r.toUtf8();
+  return out.constData();
+}
+void changed() {
+  paginate();
+  t->document()->setModified(true);
+}
+void para(std::function<void(QTextBlockFormat &)> fn) {
+  QTextBlockFormat b;
+  fn(b);
+  t->textCursor().mergeBlockFormat(b);
+}
+void style(int level) {
+  auto c = t->textCursor();
+  c.beginEditBlock();
+  if (!c.hasSelection())
+    c.select(QTextCursor::BlockUnderCursor);
+  QTextCharFormat f;
+  f.setFontFamily("Liberation Sans");
+  f.setFontPointSize(level == 1 ? 23 : level == 2 ? 17 : 11);
+  f.setFontWeight(level ? QFont::DemiBold : QFont::Normal);
+  f.setForeground(level ? ink : QColor("#202020"));
+  QTextBlockFormat b;
+  b.setHeadingLevel(level);
+  b.setTopMargin(level ? 15 : 0);
+  b.setBottomMargin(8);
+  c.mergeBlockFormat(b);
+  c.setCharFormat(f);
+  c.endEditBlock();
+  t->setTextCursor(c);
+}
+void findReplace() {
+  QDialog d(w);
+  d.setWindowTitle("Cari dan ganti");
+  QFormLayout l(&d);
+  QLineEdit q, r;
+  QCheckBox all("Ganti semua");
+  l.addRow("Cari", &q);
+  l.addRow("Ganti dengan", &r);
+  l.addRow(&all);
+  QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  l.addRow(&buttons);
+  QObject::connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+  QObject::connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+  if (!d.exec() || q.text().isEmpty())
+    return;
+  QTextCursor c(t->document());
+  c.beginEditBlock();
+  int count = 0;
+  do {
+    auto found = t->document()->find(q.text(), c);
+    if (found.isNull())
+      break;
+    found.insertText(r.text());
+    c.setPosition(found.position());
+    count++;
+  } while (all.isChecked());
+  c.endEditBlock();
+  t->setTextCursor(c);
+  w->statusBar()->showMessage(QString("%1 penggantian").arg(count), 3000);
+}
+void draw() {
+  QDialog d(w);
+  d.setWindowTitle("Gambar bebas");
+  QVBoxLayout box(&d);
+  struct Pad : QWidget {
+    QImage image{640, 300, QImage::Format_ARGB32};
+    QPoint last;
+    QColor color{Qt::blue};
+    int size = 3;
+    Pad() {
+      setFixedSize(image.size());
+      image.fill(Qt::transparent);
+    }
+    void paintEvent(QPaintEvent *) override {
+      QPainter p(this);
+      p.fillRect(rect(), Qt::white);
+      p.drawImage(0, 0, image);
+    }
+    void mousePressEvent(QMouseEvent *e) override { last = e->pos(); }
+    void mouseMoveEvent(QMouseEvent *e) override {
+      QPainter p(&image);
+      p.setRenderHint(QPainter::Antialiasing);
+      p.setPen(QPen(color, size, Qt::SolidLine, Qt::RoundCap));
+      p.drawLine(last, e->pos());
+      last = e->pos();
+      update();
+    }
+  } pad;
+  box.addWidget(&pad);
+  QToolBar bar;
+  box.addWidget(&bar);
+  bar.addAction("Warna", [&] {
+    auto c = QColorDialog::getColor(pad.color, &d);
+    if (c.isValid())
+      pad.color = c;
+  });
+  bar.addAction("Bersihkan", [&] {
+    pad.image.fill(transparent);
+    pad.update();
+  });
+  QSpinBox size;
+  size.setRange(1, 32);
+  size.setValue(3);
+  bar.addWidget(&size);
+  QObject::connect(&size, qOverload<int>(&QSpinBox::valueChanged),
+                   [&](int n) { pad.size = n; });
+  bar.addAction("Sisipkan", [&] { d.accept(); });
+  if (d.exec())
+    insertImage(pad.image);
+}
+void table() {
+  bool ok;
+  int r = QInputDialog::getInt(w, "Tabel", "Baris", 3, 1, 100, 1, &ok);
+  if (!ok)
+    return;
+  int n = QInputDialog::getInt(w, "Tabel", "Kolom", 3, 1, 20, 1, &ok);
+  if (!ok)
+    return;
+  QTextTableFormat fmt;
+  fmt.setCellPadding(6);
+  fmt.setCellSpacing(0);
+  fmt.setBorder(.7);
+  fmt.setBorderBrush(QColor("#8696aa"));
+  fmt.setWidth(QTextLength(QTextLength::PercentageLength, 100));
+  t->textCursor().insertTable(r, n, fmt);
+}
+void link() {
+  auto url = QInputDialog::getText(w, "Tautan", "Alamat https atau email");
+  if (url.isEmpty())
+    return;
+  auto c = t->textCursor();
+  auto name = c.hasSelection() ? c.selectedText() : url;
+  QTextCharFormat f;
+  f.setAnchor(true);
+  f.setAnchorHref(url);
+  f.setForeground(ink);
+  f.setFontUnderline(true);
+  c.insertText(name, f);
+}
+void breaks() {
+  auto c = t->textCursor();
+  c.insertBlock();
+  QTextBlockFormat b;
+  b.setPageBreakPolicy(QTextFormat::PageBreak_AlwaysBefore);
+  c.setBlockFormat(b);
+  t->setTextCursor(c);
+}
+QHBoxLayout *row, *groupRow;
+QGridLayout *grid;
+int col;
+QWidget *tab(QString name) {
+  tabs->addTab(name);
+  auto scroll = new QScrollArea;
+  scroll->setFrameShape(QFrame::NoFrame);
+  scroll->setWidgetResizable(true);
+  auto panel = new QWidget;
+  panel->setObjectName("panel");
+  row = new QHBoxLayout(panel);
+  row->setContentsMargins(5, 1, 5, 1);
+  row->setSpacing(0);
+  row->setAlignment(AlignLeft);
+  scroll->setWidget(panel);
+  ribbons->addWidget(scroll);
+  return panel;
+}
+void group(QString name) {
+  auto outer = new QWidget;
+  auto l = new QVBoxLayout(outer);
+  l->setContentsMargins(8, 4, 8, 1);
+  l->setSpacing(1);
+  auto cap = new QLabel(name);
+  cap->setObjectName("caption");
+  cap->setAlignment(AlignCenter);
+  groupRow = new QHBoxLayout;
+  groupRow->setSpacing(2);
+  l->addLayout(groupRow, 1);
+  l->addWidget(cap);
+  row->addWidget(outer);
+  auto sep = new QFrame;
+  sep->setObjectName("divider");
+  sep->setFixedWidth(1);
+  row->addWidget(sep);
+  grid = nullptr;
+  col = 0;
+}
+QToolButton *tool(QString label, QString id, Fn fn, int mode = 1,
+                  QString color = "#235eac") {
+  auto b = new QToolButton;
+  b->setText(label);
+  b->setToolTip(label);
+  b->setFocusPolicy(NoFocus);
+  if (!id.isEmpty())
+    b->setIcon(icon(id, color));
+  int sz = mode == 1 ? 30 : 18;
+  b->setIconSize({sz, sz});
+  b->setToolButtonStyle(mode == 1   ? ToolButtonTextUnderIcon
+                        : mode == 2 ? ToolButtonTextBesideIcon
+                                    : ToolButtonIconOnly);
+  QObject::connect(b, &QToolButton::clicked, [fn] { fn(); });
+  commands[label] = fn;
+  if (mode == 1) {
+    groupRow->addWidget(b);
+    b->setFixedHeight(63);
+    grid = nullptr;
+  } else if (mode >= 0) {
+    if (!grid) {
+      grid = new QGridLayout;
+      grid->setSpacing(1);
+      groupRow->addLayout(grid);
+      col = 0;
+    }
+    grid->addWidget(b, col % 2, col / 2);
+    col++;
+    b->setFixedHeight(29);
+    if (!mode)
+      b->setFixedWidth(29);
+  }
+  return b;
+}
+Fn op(int n) {
+  return [n] { action(n); };
+}
+void home() {
+  tab("Beranda");
+  group("Papan Klip");
+  tool("Tempel", "clipboard-paste", [] { t->paste(); }, 1, "#bc7919");
+  tool("Potong", "scissors", [] { t->cut(); }, 0);
+  tool("Salin", "copy", [] { t->copy(); }, 0);
+  tool(
+      "Salin format", "paintbrush", [] { copied = t->currentCharFormat(); }, 0,
+      "#ba7212");
+  tool(
+      "Terapkan format", "brush",
+      [] {
+        if (!copied.isEmpty())
+          t->setCurrentCharFormat(copied);
+      },
+      0, "#ba7212");
+  group("Font");
+  auto stack = new QVBoxLayout;
+  stack->setSpacing(1);
+  groupRow->addLayout(stack);
+  auto top = new QHBoxLayout;
+  stack->addLayout(top);
+  top->addWidget(fontBox);
+  fontBox->setFixedWidth(155);
+  top->addWidget(points);
+  top->addWidget(
+      tool("Perbesar font", "zoom-in", [] { points->stepUp(); }, -1));
+  top->addWidget(
+      tool("Perkecil font", "zoom-out", [] { points->stepDown(); }, -1));
+  top->addWidget(tool(
+      "Hapus format", "eraser", [] { t->setCurrentCharFormat({}); }, -1,
+      "#ad4379"));
+  auto bottom = new QHBoxLayout;
+  stack->addLayout(bottom);
+  for (int i = 0; i < 3; i++) {
+    auto b = tool(QStringList{"Tebal", "Miring", "Garis bawah"}[i],
+                  QStringList{"bold", "italic", "underline"}[i], op(8 + i), -1,
+                  "#222933");
+    b->setCheckable(true);
+    toggles << b;
+    bottom->addWidget(b);
+  }
+  bottom->addWidget(tool(
+      "Coret", "strikethrough",
+      [] {
+        QTextCharFormat f;
+        f.setFontStrikeOut(!t->currentCharFormat().fontStrikeOut());
+        t->mergeCurrentCharFormat(f);
+      },
+      -1, "#27384a"));
+  for (auto v :
+       {QTextCharFormat::AlignSubScript, QTextCharFormat::AlignSuperScript}) {
+    bool sub = v == QTextCharFormat::AlignSubScript;
+    bottom->addWidget(tool(
+        sub ? "Subskrip" : "Superskrip", sub ? "subscript" : "superscript",
+        [v] {
+          QTextCharFormat f;
+          f.setVerticalAlignment(t->currentCharFormat().verticalAlignment() == v
+                                     ? QTextCharFormat::AlignNormal
+                                     : v);
+          t->mergeCurrentCharFormat(f);
+        },
+        -1));
+  }
+  bottom->addWidget(tool(
+      "Sorotan", "highlighter",
+      [] {
+        auto c = QColorDialog::getColor(yellow, w);
+        if (c.isValid())
+          t->setTextBackgroundColor(c);
+      },
+      -1, "#c69100"));
+  bottom->addWidget(tool("Warna font", "baseline", op(11), -1, "#d42e38"));
+  group("Paragraf");
+  for (int i = 0; i < 4; i++) {
+    if (i < 2)
+      tool(i ? "Penomoran" : "Poin", i ? "list-ordered" : "list", op(16 + i),
+           0);
+    else
+      tool(
+          i == 2 ? "Kurangi inden" : "Tambah inden",
+          i == 2 ? "indent-decrease" : "indent-increase",
+          [i] {
+            int n = t->textCursor().blockFormat().indent();
+            para([=](auto &b) { b.setIndent(qMax(0, n + (i == 2 ? -1 : 1))); });
+          },
+          0);
+    tool(QStringList{"Rata kiri", "Tengah", "Rata kanan", "Rata kiri kanan"}[i],
+         QStringList{"align-left", "align-center", "align-right",
+                     "align-justify"}[i],
+         op(12 + i), 0, "#27384a");
+  }
+  tool(
+      "Tanda paragraf", "pilcrow",
+      [] {
+        auto d = t->document();
+        auto o = d->defaultTextOption();
+        o.setFlags(o.flags() ^ QTextOption::ShowTabsAndSpaces ^
+                   QTextOption::ShowLineAndParagraphSeparators);
+        d->setDefaultTextOption(o);
+      },
+      0);
+  tool(
+      "Spasi baris", "arrow-up-down",
+      [] {
+        auto v = QInputDialog::getItem(w, "Spasi", "Jarak antarbaris",
+                                       {"1", "1.15", "1.5", "2", "2.5", "3"}, 1,
+                                       false);
+        if (!v.isEmpty())
+          para([=](auto &b) {
+            b.setLineHeight(v.toDouble() * 100,
+                            QTextBlockFormat::ProportionalHeight);
+          });
+      },
+      0);
+  group("Gaya");
+  for (int i = 0; i < 3; i++) {
+    QString name = QStringList{"Normal", "Judul 1", "Judul 2"}[i];
+    auto b = tool(name, "", [i] { style(i); }, 1);
+    b->setToolButtonStyle(ToolButtonTextOnly);
+    b->setStyleSheet(
+        QString("QToolButton{border:1px solid "
+                "#d7dce4;background:white;color:%1;font-size:%2px;padding:5px}"
+                "QToolButton:hover{border:2px solid #296bc3}")
+            .arg(i ? "#225996" : "#20252c")
+            .arg(i == 1 ? 21
+                 : i    ? 17
+                        : 14));
+  }
+  group("Pengeditan");
+  tool("Cari", "search", op(7), 2);
+  tool("Ganti", "replace", findReplace, 2);
+  group("Tinjau");
+  tool("Statistik", "chart-column", [] {
+    QMessageBox::information(
+        w, "Statistik",
+        status->text() +
+            QString("\n%1 paragraf").arg(t->document()->blockCount()));
+  });
+}
+void refreshOutline() {
+  outline->clear();
+  for (auto b = t->document()->begin(); b.isValid(); b = b.next()) {
+    int level = b.blockFormat().headingLevel();
+    if (level && b.text().size()) {
+      auto item = new QListWidgetItem(QString((level - 1) * 3, ' ') + b.text(),
+                                      outline);
+      item->setData(UserRole, b.position());
+    }
+  }
+}
+void navigation() {
+  refreshOutline();
+  dock->setVisible(!dock->isVisible());
+}
+void note(QString prefix) {
+  QString text = QInputDialog::getMultiLineText(w, prefix, "Teks");
+  if (text.isEmpty())
+    return;
+  auto c = t->textCursor();
+  c.setPosition(c.selectionEnd());
+  QTextCharFormat f;
+  f.setBackground(QColor("#fff0b9"));
+  f.setForeground(QColor("#784719"));
+  c.insertText(" [" + prefix + " — " + text + "] ", f);
+}
+void pages() {
+  tab("File");
+  group("Dokumen");
+  for (int i = 0; i < 5; i++)
+    tool(labels[i],
+         QStringList{"file-plus-2", "folder-open", "save", "file-down",
+                     "printer"}[i],
+         op(i));
+  group("Mulai");
+  tool("Terbaru", "files", op(220));
+  tool("Templat", "layout-template", op(221));
+  group("Publikasi");
+  tool("Pratinjau cetak", "file-search", preview);
+  tool("Ekspor PDF", "file-output", pdf, 1, "#c5413e");
+  group("Informasi");
+  tool("Lokasi berkas", "info", [] {
+    QMessageBox::information(
+        w, "Dokumen", path.isEmpty() ? "Belum disimpan sebagai HTML" : path);
+  });
+  home();
+  tab("Sisipkan");
+  group("Halaman");
+  tool("Pemisah halaman", "rows-2", breaks);
+  group("Tabel");
+  tool("Tabel", "table-2", table);
+  for (int i = 0; i < 4; i++)
+    tool(
+        QStringList{"Tambah baris", "Tambah kolom", "Hapus baris",
+                    "Hapus kolom"}[i],
+        QStringList{"rows-3", "columns-3", "rows-2", "columns-2"}[i],
+        [i] {
+          auto c = t->textCursor();
+          auto table = c.currentTable();
+          if (!table) {
+            w->statusBar()->showMessage("Letakkan kursor dalam tabel", 3000);
+            return;
+          }
+          auto cell = table->cellAt(c);
+          int r = cell.row(), n = cell.column();
+          if (i == 0)
+            table->insertRows(r + 1, 1);
+          if (i == 1)
+            table->insertColumns(n + 1, 1);
+          if (i == 2)
+            table->removeRows(r, 1);
+          if (i == 3)
+            table->removeColumns(n, 1);
+        },
+        2);
+  group("Ilustrasi");
+  tool("Gambar", "image", [] {
+    auto s = QFileDialog::getOpenFileName(w, "Pilih gambar", {},
+                                          "Gambar (*.png *.jpg *.jpeg *.bmp)");
+    if (!s.isEmpty())
+      insertImage(QImage(s));
+  });
+  tool("Sketsa", "pencil", draw);
+  group("Tautan");
+  tool("Tautan", "link", link);
+  group("Header & Footer");
+  for (int i : {0, 1})
+    tool(i ? "Footer" : "Header", i ? "panel-bottom" : "panel-top", [i] {
+      auto &v = i ? footer : header;
+      bool ok;
+      auto s = QInputDialog::getText(w, i ? "Footer" : "Header", "Teks",
+                                     QLineEdit::Normal, v, &ok);
+      if (ok) {
+        v = s;
+        changed();
+      }
+    });
+  tool("Nomor halaman", "hash", [] {
+    numbers = !numbers;
+    changed();
+  });
+  group("Teks");
+  tool("Tanggal", "calendar-days", [] {
+    t->insertPlainText(
+        QLocale("id_ID").toString(QDate::currentDate(), "d MMMM yyyy"));
+  });
+  tool("Simbol", "omega", [] {
+    t->insertPlainText(QInputDialog::getItem(w, "Simbol", "Pilih",
+                                             {"©", "®", "™", "€", "°", "±", "≠",
+                                              "≤", "≥", "∞", "√", "∑", "π", "α",
+                                              "β", "Δ", "✓", "→", "•", "—"},
+                                             0, false));
+  });
+  tab("Gambar");
+  group("Tinta");
+  tool("Gambar bebas", "pencil", draw);
+  tool("Sorotan", "highlighter", commands["Sorotan"]);
+  tool("Warna font", "baseline", op(11));
+  tab("Desain");
+  group("Warna judul");
+  for (QString color :
+       {"#175598", "#00776e", "#933461", "#6d459b", "#363636"}) {
+    tool(
+        QMap<QString, QString>{{"#175598", "Biru"},
+                               {"#00776e", "Hijau"},
+                               {"#933461", "Merah anggur"},
+                               {"#6d459b", "Ungu"},
+                               {"#363636", "Grafit"}}[color],
+        "palette",
+        [color] {
+          ink = QColor(color);
+          auto cursor = t->textCursor();
+          cursor.beginEditBlock();
+          for (auto b = t->document()->begin(); b.isValid(); b = b.next())
+            if (b.blockFormat().headingLevel()) {
+              QTextCursor c(b);
+              c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+              QTextCharFormat f;
+              f.setForeground(ink);
+              c.mergeCharFormat(f);
+            }
+          cursor.endEditBlock();
+        },
+        1, color);
+  }
+  group("Gaya paragraf");
+  tool("Normal", "type", [] { style(0); });
+  tool("Judul 1", "heading-1", [] { style(1); });
+  tool("Judul 2", "heading-2", [] { style(2); });
+  tab("Tata Letak");
+  group("Pengaturan halaman");
+  tool("Margin", "square-dashed", [] {
+    bool ok;
+    double m = QInputDialog::getDouble(w, "Margin", "Semua sisi (cm)",
+                                       margin * 2.54 / 96, 0.65, 5, 2, &ok);
+    if (ok) {
+      margin = qRound(m * 96 / 2.54);
+      changed();
+    }
+  });
+  tool("Orientasi", "gallery-horizontal", [] {
+    paper.transpose();
+    changed();
+  });
+  tool("Ukuran", "file", [] {
+    auto choice = QInputDialog::getItem(
+        w, "Kertas", "Ukuran", {"A4", "Letter", "Legal", "F4"}, 0, false);
+    if (choice.isEmpty())
+      return;
+    bool wide = paper.width() > paper.height();
+    paper = QMap<QString, QSize>{{"A4", {794, 1123}},
+                                 {"Letter", {816, 1056}},
+                                 {"Legal", {816, 1344}},
+                                 {"F4", {794, 1247}}}[choice];
+    if (wide)
+      paper.transpose();
+    changed();
+  });
+  tool("Pemisah halaman", "rows-2", breaks);
+  group("Paragraf");
+  for (auto label : {"Kurangi inden", "Tambah inden", "Spasi baris"})
+    tool(label, "arrow-up-down", commands[label]);
+  for (int i : {0, 1})
+    tool(i ? "Jarak sesudah" : "Jarak sebelum",
+         i ? "panel-bottom" : "panel-top", [i] {
+           bool ok;
+           int n = QInputDialog::getInt(w, "Paragraf", "Jarak (pt)", 6, 0, 144,
+                                        1, &ok);
+           if (ok)
+             para([=](auto &b) {
+               if (i)
+                 b.setBottomMargin(n * 4. / 3);
+               else
+                 b.setTopMargin(n * 4. / 3);
+             });
+         });
+  tab("Referensi");
+  group("Daftar isi");
+  tool("Daftar isi", "list-tree", [] {
+    refreshOutline();
+    if (!outline->count()) {
+      QMessageBox::information(w, "Daftar isi",
+                               "Terapkan gaya Judul 1 atau Judul 2 dahulu.");
+      return;
+    }
+    QString s = "Daftar isi\n";
+    for (int i = 0; i < outline->count(); i++)
+      s += outline->item(i)->text() + "\n";
+    t->insertPlainText(s);
+  });
+  tool("Navigasi", "panel-left", navigation);
+  group("Catatan");
+  tool("Kutipan", "text-quote", [] { note("Sumber"); });
+  tool("Keterangan", "letter-text", [] { note("Keterangan"); });
+  tab("Surat");
+  group("Gabungan surat");
+  tool("Kolom nama", "at-sign", [] { t->insertPlainText("{{nama}}"); });
+  tool("Gabungkan nama", "mail", [] { action(201); });
+  tab("Tinjau");
+  group("Pemeriksaan");
+  tool("Ejaan", "spell-check", op(210));
+  tool("Bandingkan", "files", op(212));
+  tool("Tandai versi awal", "bookmark", [] {
+    baseline = t->toPlainText();
+    w->statusBar()->showMessage("Versi pembanding diperbarui untuk sesi ini",
+                                3000);
+  });
+  tool("Statistik", "chart-column", commands["Statistik"]);
+  tool("Cari", "search", op(7));
+  tool("Ganti", "replace", findReplace);
+  group("Anotasi teks");
+  tool("Komentar sebaris", "message-square-text", [] { note("Komentar"); });
+  tool("Cari komentar", "text-search", [] {
+    if (!t->find("[Komentar")) {
+      t->moveCursor(QTextCursor::Start);
+      t->find("[Komentar");
+    }
+  });
+  group("Huruf");
+  for (int i : {0, 1})
+    tool(i ? "Huruf kecil" : "Huruf besar", i ? "case-lower" : "case-upper",
+         [i] {
+           auto c = t->textCursor();
+           if (c.hasSelection())
+             c.insertText(i ? c.selectedText().toLower()
+                            : c.selectedText().toUpper());
+         });
+  tab("Tampilan");
+  group("Mode");
+  tool("Fokus", "book-open", [] {
+    ribbons->hide();
+    ruler->hide();
+    w->showFullScreen();
+    w->statusBar()->showMessage("Tekan Esc untuk keluar dari fokus", 4000);
+  });
+  tool("Pratinjau cetak", "file-search", preview);
+  group("Tampilkan");
+  tool("Penggaris", "ruler", [] { ruler->setVisible(!ruler->isVisible()); });
+  tool("Navigasi", "panel-left", navigation);
+  tool("Pita ringkas", "chevron-up", [] { ribbons->hide(); });
+  group("Zoom");
+  tool("100%", "search", [] { zoom->setValue(100); });
+  tool("Lebar halaman", "move-horizontal", [] {
+    zoom->setValue(view->viewport()->width() * 100 / (paper.width() + 40));
+  });
+  tool("Satu halaman", "file", [] {
+    zoom->setValue(view->viewport()->height() * 100 / (paper.height() + 42));
+  });
+  group("Jendela");
+  tool("Layar penuh", "maximize-2", [] {
+    if (w->isFullScreen())
+      w->showNormal();
+    else
+      w->showFullScreen();
+  });
+}
+extern "C" int run(const char *file) {
+  int argc = 1;
+  char arg[] = "lembar";
+  char *argv[] = {arg, nullptr};
+  QApplication app(argc, argv);
+  app.setStyle("Fusion");
+  app.setPalette(app.style()->standardPalette());
+  app.setFont(QFont("Liberation Sans", 10));
+  ::Window window;
+  w = &window;
+  w->resize(1380, 910);
+  w->setWindowIcon(icon("file-pen-line"));
+  auto base = new QWidget;
+  w->setCentralWidget(base);
+  auto layout = new QVBoxLayout(base);
+  layout->setSpacing(0);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto top = new QWidget;
+  top->setObjectName("top");
+  auto bar = new QHBoxLayout(top);
+  bar->setContentsMargins(14, 6, 14, 6);
+  bar->setSpacing(5);
+  layout->addWidget(top);
+  auto logo = new QLabel(" L ");
+  logo->setObjectName("logo");
+  bar->addWidget(logo);
+  autosave = new QCheckBox("Simpan otomatis");
+  autosave->setToolTip("Simpan HTML setiap 30 detik");
+  bar->addWidget(autosave);
+  for (int i : {2, 5, 6})
+    bar->addWidget(
+        tool(QStringList{"Simpan", "Urungkan", "Ulangi"}[i == 2 ? 0 : i - 4],
+             i == 2   ? "save"
+             : i == 5 ? "undo-2"
+                      : "redo-2",
+             op(i), -1, "#ffffff"));
+  title = new QLabel;
+  title->setTextFormat(PlainText);
+  title->setMaximumWidth(215);
+  bar->addSpacing(10);
+  bar->addWidget(title);
+  bar->addStretch();
+  search = new QLineEdit;
+  search->setObjectName("search");
+  search->setPlaceholderText("Cari perintah atau teks   (Alt+Q)");
+  search->addAction(icon("search"), QLineEdit::LeadingPosition);
+  search->setMaximumWidth(440);
+  search->setMinimumWidth(180);
+  bar->addWidget(search, 4);
+  bar->addStretch(2);
+  auto badge = new QLabel(" LM ");
+  badge->setObjectName("badge");
+  bar->addWidget(badge);
+  auto line = new QHBoxLayout;
+  line->setContentsMargins(8, 2, 12, 1);
+  layout->addLayout(line);
+  tabs = new QTabBar;
+  tabs->setDrawBase(false);
+  tabs->setExpanding(false);
+  line->addWidget(tabs, 1);
+  ribbons = new QStackedWidget;
+  ribbons->setFixedHeight(106);
+  layout->addWidget(ribbons);
+  ruler = new Ruler;
+  ruler->setFixedHeight(25);
+  layout->addWidget(ruler);
+  view = new QGraphicsView;
+  view->setFrameShape(QFrame::NoFrame);
+  view->setBackgroundBrush(QColor("#e9ebef"));
+  view->setAlignment(AlignHCenter | AlignTop);
+  layout->addWidget(view, 1);
+  auto scene = new QGraphicsScene(view);
+  view->setScene(scene);
+  t = new Editor;
+  t->setFont(QFont("Liberation Sans", 11));
+  t->setFrameShape(QFrame::NoFrame);
+  t->setLineWrapMode(QTextEdit::FixedPixelWidth);
+  t->setLineWrapColumnOrWidth(paper.width());
+  t->setVerticalScrollBarPolicy(ScrollBarAlwaysOff);
+  t->setHorizontalScrollBarPolicy(ScrollBarAlwaysOff);
+  auto proxy = scene->addWidget(t);
+  proxy->setPos(0, 0);
+  dock = new QDockWidget("Navigasi", w);
+  outline = new QListWidget;
+  dock->setWidget(outline);
+  w->addDockWidget(LeftDockWidgetArea, dock);
+  dock->hide();
+  QObject::connect(outline, &QListWidget::itemClicked, [](QListWidgetItem *i) {
+    QTextCursor c(t->document());
+    c.setPosition(
+        qMin(t->document()->characterCount() - 1, i->data(UserRole).toInt()));
+    t->setTextCursor(c);
+    t->setFocus();
+  });
+  fontBox = new QFontComboBox;
+  fontBox->setCurrentFont(t->font());
+  points = new QSpinBox;
+  points->setRange(6, 144);
+  points->setValue(11);
+  pageLabel = new QLabel;
+  status = new QLabel;
+  percent = new QLabel("100%");
+  percent->setMinimumWidth(44);
+  auto sb = w->statusBar();
+  sb->setSizeGripEnabled(false);
+  sb->addWidget(pageLabel);
+  sb->addWidget(status);
+  sb->addPermanentWidget(tool("Panel navigasi", "panel-left", navigation, -1));
+  sb->addPermanentWidget(tool("Pratinjau", "book-open", preview, -1));
+  sb->addPermanentWidget(tool("Perkecil", "minus", op(19), -1));
+  zoom = new QSlider(Horizontal);
+  zoom->setRange(25, 250);
+  zoom->setValue(100);
+  zoom->setFixedWidth(145);
+  sb->addPermanentWidget(zoom);
+  sb->addPermanentWidget(tool("Perbesar", "plus", op(20), -1));
+  sb->addPermanentWidget(percent);
+  app.setStyleSheet(R"css(
+ QMainWindow{background:#f4f6fa} QWidget{color:#202733}
+ #top{background:#20549d} #top QLabel,#top QCheckBox{color:white;padding:3px}
+ #top #logo{background:#10387a;border-radius:4px;font-size:20px;font-weight:bold}
+ #top #badge{background:#c9dafa;color:#173c6a;border-radius:14px;font-weight:bold;min-height:22px}
+ #search{background:#edf3fc;border:none;border-radius:5px;padding:6px 12px;color:#152d4c}
+ QTabBar::tab{background:transparent;padding:8px 12px;border-bottom:3px solid transparent}
+ QTabBar::tab:selected{border-bottom-color:#215fa8;color:#144887;font-weight:bold}
+ QTabBar::tab:hover{background:#e0e9f6}
+ #panel{background:white;border-radius:7px} #divider{background:#e0e3e9;margin:8px 0px}
+ #caption{color:#485363;font-size:12px;padding:1px}
+ QToolButton{background:transparent;border:1px solid transparent;border-radius:4px;padding:3px}
+ QToolButton:hover,QToolButton:checked{background:#e2ecfb;border-color:#adcaed}
+ #top QToolButton:hover{background:#426eb1}
+ QComboBox,QSpinBox{background:white;border:1px solid #c0c7d0;padding:4px;border-radius:3px}
+ QTextEdit{background:white;color:#202020;selection-background-color:#accff6;selection-color:black}
+ QStatusBar{background:#f5f6f9;border-top:1px solid #d4dbe6}
+ QStatusBar::item{border:none} QStatusBar QLabel{padding:0 10px;font-size:12px}
+ QSlider::groove:horizontal{height:2px;background:#8593a6}
+ QSlider::handle:horizontal{width:6px;margin:-6px 0;background:#3164a2;border-radius:2px}
+ QScrollBar:horizontal{height:9px} QScrollBar:vertical{width:13px}
+ )css");
+  setup(file);
+  action(98);
+  pages();
+  tabs->setCurrentIndex(1);
+  ribbons->setCurrentIndex(1);
+  auto comment =
+      tool("Komentar", "message-square-text", commands["Komentar sebaris"], -1);
+  comment->setToolButtonStyle(ToolButtonTextBesideIcon);
+  line->addWidget(comment);
+  auto exportBtn = tool("Ekspor PDF", "file-down", pdf, -1, "white");
+  exportBtn->setToolButtonStyle(ToolButtonTextBesideIcon);
+  exportBtn->setStyleSheet("background:#2158a1;color:white;padding:4px 10px;");
+  line->addWidget(exportBtn);
+  line->addWidget(tool(
+      "Tampilkan atau sembunyikan pita", "chevron-down",
+      [] { ribbons->setVisible(!ribbons->isVisible()); }, -1));
+  QObject::connect(tabs, &QTabBar::currentChanged, [](int n) {
+    ribbons->setCurrentIndex(n);
+    ribbons->show();
+  });
+  QObject::connect(tabs, &QTabBar::tabBarClicked, [](int) { ribbons->show(); });
+  auto complete = new QCompleter(commands.keys(), search);
+  complete->setCaseSensitivity(CaseInsensitive);
+  complete->setFilterMode(MatchContains);
+  search->setCompleter(complete);
+  QObject::connect(search, &QLineEdit::returnPressed, [] {
+    auto q = search->text().trimmed();
+    if (q.isEmpty())
+      return;
+    t->setFocus();
+    for (auto name : commands.keys())
+      if (!q.compare(name, CaseInsensitive)) {
+        commands[name]();
+        return;
+      }
+    if (!t->find(q)) {
+      t->moveCursor(QTextCursor::Start);
+      if (!t->find(q))
+        w->statusBar()->showMessage("Tidak ditemukan", 2500);
+    }
+  });
+  auto shortcut = [](QString key, Fn f) {
+    QObject::connect(new QShortcut(QKeySequence(key), w), &QShortcut::activated,
+                     f);
+  };
+  shortcut("Esc", [] {
+    if (w->isFullScreen()) {
+      w->showNormal();
+      ribbons->show();
+      ruler->show();
+    }
+  });
+  shortcut("Alt+Q", [] {
+    search->setFocus();
+    search->selectAll();
+  });
+  shortcut("Ctrl+H", findReplace);
+  shortcut("Ctrl+K", link);
+  shortcut("Ctrl+Return", breaks);
+  shortcut("Ctrl+Alt+M", commands["Komentar"]);
+  shortcut("F11", commands["Layar penuh"]);
+  shortcut("Ctrl+F1", commands["Tampilkan atau sembunyikan pita"]);
+  QObject::connect(zoom, &QSlider::valueChanged, [](int n) {
+    view->setTransform(QTransform::fromScale(n / 100., n / 100.));
+    percent->setText(QString::number(n) + "%");
+    ruler->update();
+  });
+  QObject::connect(view->horizontalScrollBar(), &QScrollBar::valueChanged,
+                   [] { ruler->update(); });
+  QObject::connect(t, &QTextEdit::cursorPositionChanged, [] {
+    pageInfo();
+    view->ensureVisible(QRectF(t->cursorRect()), 24, 32);
+  });
+  QObject::connect(t, &QTextEdit::textChanged, [] {
+    action(98);
+    paginate();
+    if (dock->isVisible())
+      refreshOutline();
+  });
+  QObject::connect(t->document(), &QTextDocument::modificationChanged, w,
+                   &QWidget::setWindowModified);
+  QObject::connect(fontBox, &QFontComboBox::currentFontChanged, [](QFont f) {
+    t->setFontFamily(f.family());
+    t->setFocus();
+  });
+  QObject::connect(points, qOverload<int>(&QSpinBox::valueChanged),
+                   [](int n) { t->setFontPointSize(n); });
+  auto sync = [](QTextCharFormat f) {
+    QSignalBlocker x(fontBox), y(points);
+    fontBox->setCurrentFont(f.font());
+    points->setValue(f.font().pointSize());
+    toggles[0]->setChecked(f.fontWeight() >= QFont::Bold);
+    toggles[1]->setChecked(f.fontItalic());
+    toggles[2]->setChecked(f.fontUnderline());
+  };
+  QObject::connect(t, &QTextEdit::currentCharFormatChanged, sync);
+  sync(t->currentCharFormat());
+  QTimer timer;
+  QObject::connect(&timer, &QTimer::timeout, [] {
+    if (autosave->isChecked() && !path.isEmpty() &&
+        t->document()->isModified() && !QApplication::activeModalWidget())
+      action(2);
+  });
+  timer.start(30000);
+  QObject::connect(autosave, &QCheckBox::clicked, [](bool on) {
+    if (on && path.isEmpty()) {
+      action(2);
+      if (path.isEmpty())
+        autosave->setChecked(false);
+    }
+  });
+  w->show();
+  paginate();
+  t->setFocus();
+  app.processEvents();
+  view->verticalScrollBar()->setValue(0);
+#ifdef LEMBAR_TEST
+  app.processEvents();
+  w->grab().save("preview.png");
+  tabs->setCurrentIndex(2);
+  app.processEvents();
+  w->grab().save("insert.png");
+  if (icon("save").isNull())
+    return 7;
+  if (!status->text().size() || status->text().startsWith("0 "))
+    return 5;
+  for (int i = 0; i < tabs->count(); ++i) {
+    tabs->setCurrentIndex(i);
+    app.processEvents();
+  }
+  tabs->setCurrentIndex(1);
+  t->setFocus();
+  app.processEvents();
+  t->setPlainText("Uji");
+  t->selectAll(); t->setFontWeight(QFont::Normal);
+  t->selectAll();
+  QKeyEvent key(QEvent::KeyPress, Key_B, ControlModifier);
+  QApplication::sendEvent(view->viewport(), &key);
+  app.processEvents();
+  qDebug() << "Ctrl B" << t->fontWeight();
+  if (t->fontWeight() < QFont::Bold)
+    return 6;
+  header = "Catatan";
+  numbers = true;
+  paper.transpose();
+  margin = 42;
+  auto before = metadata();
+  resetLayout(before);
+  if (metadata() != before || !numbers || header != "Catatan")
+    return 3;
+  resetLayout();
+  QString longText;
+  for (int i = 0; i < 170; i++)
+    longText += "Paragraf panjang untuk menguji halaman.\n";
+  t->setPlainText(longText);
+  app.processEvents();
+  if (t->document()->pageCount() < 3)
+    return 4;
+  t->setPlainText("Halo");
+  t->moveCursor(QTextCursor::End);
+  breaks();
+  t->insertPlainText("Dunia");
+  app.processEvents();
+  paginate();
+  qDebug() << t->document()->pageCount() << t->size()
+           << t->document()->pageSize();
+  QPrinter p(QPrinter::HighResolution);
+  p.setOutputFormat(QPrinter::PdfFormat);
+  p.setOutputFileName("test-pages.pdf");
+  configure(p);
+  printDoc(&p);
+  return t->document()->pageCount() == 2 ? 0 : 1;
+#endif
+  return app.exec();
 }

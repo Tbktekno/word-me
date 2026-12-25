@@ -1,12 +1,46 @@
-# Lembar 1.0
-Target Linux Mint 22.x amd64. Pasang dengan sudo apt install ./lembar_1.0_amd64.deb dari folder unduhan. Jalankan lembar atau pilih Lembar di menu aplikasi. Hapus dengan sudo apt remove lembar.
+# Lembar 2.0
 
-Ctrl+O membuka HTML, DOCX atau TXT UTF-8. Ctrl+S menyimpan dokumen kerja HTML. Ctrl+Shift+S mengekspor salinan dengan mengetik ekstensi .docx atau .txt. Setelah ekspor, simpan juga sebagai HTML sebelum menutup. Ctrl+P membuka dialog cetak. Pilih Print to File untuk PDF jika tersedia.
+Pengolah kata desktop untuk Linux Mint 22.x amd64, dengan antarmuka bahasa Indonesia. Rust menangani dokumen, konversi, perintah, gabungan surat, ejaan dan pembandingan teks. Qt 5 dan C++ menangani antarmuka, editor dan pencetakan.
 
-Konversi Pandoc terbatas. Gunakan dokumen tepercaya dan simpan berkas asli. Gambar, font, posisi, komentar, revisi, header dan tata halaman dapat hilang. Penyunting memakai bidang gulir berkelanjutan. Tidak mendukung DOC lama.
+![Beranda Lembar](preview.png)
 
-## Kompilasi
-Gunakan Rust 1.85 dan apt install g++ qtbase5-dev dpkg-dev pandoc. Dari direktori word-me jalankan bash build.sh. Paket muncul di direktori induk. main.rs menangani perintah dan data, qt.cpp menghubungkan editor Qt 5 dengan Rust.
-Uji konversi dengan rustc --edition=2021 --test main.rs -o check && ./check
+## Instalasi
 
-[Unduh installer Linux Mint 22.x](https://github.com/Tbktekno/word-me/raw/main/lembar_1.0_amd64.deb)
+Unduh [paket Debian](lembar_2.0_amd64.deb). Jalankan perintah ini dari folder unduhan. Paket menggantikan Lembar 1.0 jika sudah dipasang.
+
+```bash
+sudo apt install ./lembar_2.0_amd64.deb
+lembar
+```
+
+Hapus dengan `sudo apt remove lembar`. Buka contoh lewat `lembar Banda.html` dari direktori proyek.
+
+## Penggunaan
+
+- **File** menyediakan dokumen kosong, templat laporan, surat resmi, notulen dan riwayat hidup. Dua belas jalur berkas terbaru disimpan secara lokal.
+- **Beranda** memuat gaya judul, kuas format, daftar, perataan dan spasi. Gunakan Alt+Q untuk mencari perintah atau teks, Ctrl+H untuk mencari dan mengganti, serta Ctrl+F1 untuk meringkas pita.
+- **Sisipkan** memuat tabel, gambar, tautan, tanggal, simbol, header, footer dan nomor halaman. Gunakan Ctrl+Enter untuk berpindah halaman. Tab Gambar menyisipkan sketsa sebagai PNG.
+- **Desain** mengubah warna judul. Tata Letak menyediakan A4, F4, Letter dan Legal, orientasi, margin seragam dan jarak paragraf.
+- **Referensi** membuat daftar isi statis dari gaya Judul 1 dan Judul 2. Buat ulang jika judul berubah.
+- **Surat** mengganti kolom `{{nama}}` dengan nama yang dimasukkan per baris. Simpan templat terlebih dahulu. Hasil menggantikan isi editor dan dapat diurungkan.
+- **Tinjau** membandingkan paragraf dengan teks awal sesi atau versi yang ditandai. Perubahan format tidak dibandingkan. Komentar sebaris ikut dicetak. Ejaan memakai kamus Hunspell di /usr/share/hunspell. Kamus bawaan paket berbahasa Inggris. Untuk bahasa lain, pasang pasangan .dic dan .aff yang sesuai.
+- **Tampilan** menyediakan penggaris, navigasi judul, zoom, fokus dan pratinjau cetak. Esc keluar dari fokus.
+
+![Sisipkan](insert.png)
+
+## Format dan batasan
+
+Gunakan HTML sebagai dokumen kerja. Ctrl+S menyimpan dan Ctrl+Shift+S membuat salinan. Simpan otomatis bersifat opsional dan menulis HTML setiap 30 detik. Ekspor DOCX, ODT atau TXT melalui Simpan sebagai dengan mengetik ekstensi yang sesuai. Ekspor tidak mengubah dokumen kerja. Ctrl+P untuk cetak dan tombol Ekspor PDF untuk tata letak tetap.
+
+Gunakan berkas tepercaya. Pandoc dapat membaca sumber eksternal saat konversi. Pertahankan berkas asli. Gambar, komentar, gaya, tata letak, header dan footer dapat berubah atau hilang saat konversi. Aplikasi belum menyediakan kolaborasi daring, pelacakan revisi per penulis, makro atau sinkronisasi Microsoft 365. Uji dilakukan pada Debian 13 secara offscreen.
+
+## Kompilasi dan uji
+
+Gunakan Rust 1.85, g++, qtbase5-dev, libqt5svg5, libhunspell-1.7-0, hunspell-en-us, dpkg-dev, pandoc, poppler-utils dan fonts-liberation.
+
+```bash
+bash test.sh
+bash build.sh
+```
+
+Paket dibangun satu direktori di atas proyek. Ikon Lucide 0.468.0 memakai lisensi ISC dan MIT yang disertakan di [copyright](pkg/usr/share/doc/lembar/copyright).
